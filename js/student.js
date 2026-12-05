@@ -242,15 +242,36 @@ async function renderStudentPointsPage(container) {
     const hariIniStr = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     const jamStr = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     const submittedTimeLabel = `Diinput: ${hariIniStr}, Pukul ${jamStr}`;
+    const selectedDate = document.getElementById('sp-date').value;
+    const extraNotes = document.getElementById('sp-notes').value.trim();
 
     showLoader(true, 'Mengirim checklist poin...');
     try {
-      const res = await apiCall('submitBatchPoints', {
-        transaction_date: document.getElementById('sp-date').value,
-        category_ids: checkedBoxes.map(cb => cb.value),
-        notes: document.getElementById('sp-notes').value,
-        submitted_time_label: submittedTimeLabel
-      });
+      let res;
+      try {
+        res = await apiCall('submitBatchPoints', {
+          transaction_date: selectedDate,
+          category_ids: checkedBoxes.map(cb => cb.value),
+          notes: extraNotes,
+          submitted_time_label: submittedTimeLabel
+        });
+      } catch (batchErr) {
+        if (String(batchErr.message || '').includes('submitBatchPoints')) {
+          const noteText = `[${submittedTimeLabel}]${extraNotes ? ' ' + extraNotes : ''}`;
+          for (const cb of checkedBoxes) {
+            await apiCall('submitPoint', {
+              category_id: cb.value,
+              point_type: 'TERTIB',
+              points: Number(cb.getAttribute('data-pts') || 5),
+              transaction_date: selectedDate,
+              notes: noteText
+            });
+          }
+          res = { message: `${checkedBoxes.length} poin berhasil dikirim (${submittedTimeLabel}).` };
+        } else {
+          throw batchErr;
+        }
+      }
       showToast('Berhasil', res.message || 'Checklist poin berhasil dikirim.');
       navigateTo('student-points');
     } catch (err) {
