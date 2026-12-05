@@ -534,7 +534,12 @@ function openUserModal(u = null, students = [], relByParent = {}) {
         </div>
         <div class="form-group">
           <label>${u ? 'Password Baru (Kosongkan jika tetap)' : 'Password (Min 6 karakter)'}</label>
-          <input type="password" id="usr-pw" ${u ? '' : 'required minlength="6"'}>
+          <div class="input-icon-wrap">
+            <input type="password" id="usr-pw" ${u ? '' : 'required minlength="6"'} style="padding-left:12px;">
+            <button type="button" class="btn-icon-suffix" onclick="const i=document.getElementById('usr-pw');i.type=i.type==='password'?'text':'password';this.innerHTML=i.type==='text'?'<i class=\\'ri-eye-line\\'></i>':'<i class=\\'ri-eye-off-line\\'></i>';">
+              <i class="ri-eye-off-line"></i>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -581,7 +586,7 @@ async function submitUserForm(e, userId, existingParentRef) {
       role,
       full_name: document.getElementById('usr-fullname').value,
       ref_id: parentRefId,
-      password: document.getElementById('usr-pw').value
+      password: document.getElementById('usr-pw').value.trim()
     });
 
     if (role === 'ORANG_TUA') {
