@@ -10,7 +10,8 @@ async function renderAdminDashboard(container) {
 
   const data = await apiCall('getDashboard');
   const s = data.summary || {};
-  const top3 = data.top3_students || [];
+  const boardIkhwan = data.leaderboard_ikhwan || [];
+  const boardAkhwat = data.leaderboard_akhwat || [];
 
   container.innerHTML = `
     <div class="stats-grid">
@@ -48,24 +49,52 @@ async function renderAdminDashboard(container) {
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-header">
-        <div class="card-title"><i class="ri-trophy-line"></i> Top 3 Siswa Asrama Teladan (Poin Tertinggi)</div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-header" style="background:linear-gradient(90deg, #e0f2fe 0%, #ffffff 100%);">
+          <div class="card-title" style="color:#0369a1;"><i class="ri-trophy-line" style="color:#0284c7;"></i> Papan Peringkat Ikhwan (Putra)</div>
+          <span class="badge badge-info">${boardIkhwan.length} Santri</span>
+        </div>
+        <div class="card-body table-responsive" style="max-height:380px;overflow-y:auto;">
+          <table>
+            <thead><tr><th style="width:55px;">Rank</th><th>Nama Santri Ikhwan</th><th>Kelas</th><th>Tertib</th><th>Pelanggaran</th><th>Poin Akhir</th></tr></thead>
+            <tbody>
+              ${boardIkhwan.length === 0 ? '<tr><td colspan="6" style="text-align:center;">Belum ada data santri ikhwan.</td></tr>' : boardIkhwan.map((st, idx) => `
+                <tr>
+                  <td><strong>#${idx + 1}</strong> ${idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : ''}</td>
+                  <td><strong>${escapeHtml(st.full_name)}</strong></td>
+                  <td>${escapeHtml(st.class_name)}</td>
+                  <td style="color:var(--success)">+${st.total_tertib}</td>
+                  <td style="color:var(--danger)">-${st.total_pelanggaran}</td>
+                  <td><span class="badge badge-info">${st.poin_akhir}</span></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
       </div>
-      <div class="card-body">
-        <div class="top3-grid">
-          ${top3.length === 0 ? '<p style="color:var(--text-muted);">Belum ada data poin disetujui.</p>' : top3.map((st, idx) => `
-            <div class="top3-card">
-              <div class="top3-rank"><i class="ri-medal-fill"></i> Peringkat #${idx + 1}</div>
-              <div style="font-weight:800;font-size:15px;">${escapeHtml(st.full_name)}</div>
-              <div style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px;">${escapeHtml(st.class_name)}</div>
-              <div style="display:flex;justify-content:space-between;font-size:12.5px;border-top:1px solid var(--gold-border);padding-top:8px;">
-                <span>Tertib: <strong style="color:var(--success)">+${st.total_tertib}</strong></span>
-                <span>Pelanggaran: <strong style="color:var(--danger)">-${st.total_pelanggaran}</strong></span>
-                <span>Akhir: <strong>${st.poin_akhir}</strong></span>
-              </div>
-            </div>
-          `).join('')}
+
+      <div class="card">
+        <div class="card-header" style="background:linear-gradient(90deg, #fce7f3 0%, #ffffff 100%);">
+          <div class="card-title" style="color:#be185d;"><i class="ri-trophy-line" style="color:#db2777;"></i> Papan Peringkat Akhwat (Putri)</div>
+          <span class="badge" style="background:#fce7f3;color:#be185d;">${boardAkhwat.length} Santri</span>
+        </div>
+        <div class="card-body table-responsive" style="max-height:380px;overflow-y:auto;">
+          <table>
+            <thead><tr><th style="width:55px;">Rank</th><th>Nama Santri Akhwat</th><th>Kelas</th><th>Tertib</th><th>Pelanggaran</th><th>Poin Akhir</th></tr></thead>
+            <tbody>
+              ${boardAkhwat.length === 0 ? '<tr><td colspan="6" style="text-align:center;">Belum ada data santri akhwat.</td></tr>' : boardAkhwat.map((st, idx) => `
+                <tr>
+                  <td><strong>#${idx + 1}</strong> ${idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : ''}</td>
+                  <td><strong>${escapeHtml(st.full_name)}</strong></td>
+                  <td>${escapeHtml(st.class_name)}</td>
+                  <td style="color:var(--success)">+${st.total_tertib}</td>
+                  <td style="color:var(--danger)">-${st.total_pelanggaran}</td>
+                  <td><span class="badge" style="background:#fce7f3;color:#be185d;">${st.poin_akhir}</span></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
@@ -184,7 +213,7 @@ async function submitIndicatorForm(e, indicatorId) {
 
 async function renderPointCategoriesPage(container) {
   document.getElementById('topbar-page-title').textContent = 'Kategori Poin Tertib & Pelanggaran';
-  document.getElementById('topbar-page-subtitle').textContent = 'Atur jenis poin pembinaan siswa asrama';
+  document.getElementById('topbar-page-subtitle').textContent = 'Atur jenis poin pembinaan khusus Ikhwan, Akhwat, maupun Umum';
 
   const list = await apiCall('getPointCategories', { includeInactive: true });
   container.innerHTML = `
@@ -195,18 +224,27 @@ async function renderPointCategoriesPage(container) {
       </div>
       <div class="card-body table-responsive">
         <table>
-          <thead><tr><th>Kode</th><th>Jenis</th><th>Judul Kategori</th><th>Poin Default</th><th>Keterangan</th><th>Aksi</th></tr></thead>
+          <thead><tr><th>Kode</th><th>Jenis</th><th>Sasaran</th><th>Judul Kategori</th><th>Poin Default</th><th>Keterangan</th><th>Aksi</th></tr></thead>
           <tbody>
-            ${list.map(c => `
-              <tr>
-                <td><strong>${escapeHtml(c.code)}</strong></td>
-                <td><span class="badge ${c.type === 'TERTIB' ? 'badge-success' : 'badge-danger'}">${escapeHtml(c.type)}</span></td>
-                <td>${escapeHtml(c.title)}</td>
-                <td><strong>${c.default_points}</strong></td>
-                <td>${escapeHtml(c.description)}</td>
-                <td><button class="btn btn-outline btn-sm" onclick='openPointCatModal(${JSON.stringify(c)})'>Edit</button></td>
-              </tr>
-            `).join('')}
+            ${list.map(c => {
+              const tg = String(c.target_gender || 'ALL').toUpperCase();
+              const tgBadge = tg === 'L'
+                ? '<span class="badge badge-info">Ikhwan (L)</span>'
+                : tg === 'P'
+                  ? '<span class="badge" style="background:#fce7f3;color:#be185d;">Akhwat (P)</span>'
+                  : '<span class="badge badge-neutral">Semua (Umum)</span>';
+              return `
+                <tr>
+                  <td><strong>${escapeHtml(c.code)}</strong></td>
+                  <td><span class="badge ${c.type === 'TERTIB' ? 'badge-success' : 'badge-danger'}">${escapeHtml(c.type)}</span></td>
+                  <td>${tgBadge}</td>
+                  <td>${escapeHtml(c.title)}</td>
+                  <td><strong>${c.default_points}</strong></td>
+                  <td>${escapeHtml(c.description)}</td>
+                  <td><button class="btn btn-outline btn-sm" onclick='openPointCatModal(${JSON.stringify(c)})'>Edit</button></td>
+                </tr>
+              `;
+            }).join('')}
           </tbody>
         </table>
       </div>
@@ -215,6 +253,7 @@ async function renderPointCategoriesPage(container) {
 }
 
 function openPointCatModal(cat = null) {
+  const tg = cat && cat.target_gender ? String(cat.target_gender).toUpperCase() : 'ALL';
   openModal(cat ? 'Edit Kategori Poin' : 'Tambah Kategori Poin', `
     <form onsubmit="submitPointCatForm(event, '${cat ? cat.category_id : ''}')">
       <div class="form-row">
@@ -225,10 +264,20 @@ function openPointCatModal(cat = null) {
             <option value="PELANGGARAN" ${cat && cat.type === 'PELANGGARAN' ? 'selected' : ''}>PELANGGARAN (Pengurang)</option>
           </select>
         </div>
-        <div class="form-group"><label>Kode</label><input type="text" id="pcat-code" value="${escapeHtml(cat ? cat.code : '')}" required></div>
+        <div class="form-group">
+          <label>Sasaran Santri</label>
+          <select id="pcat-gender">
+            <option value="ALL" ${tg === 'ALL' ? 'selected' : ''}>Semua Santri (Ikhwan & Akhwat)</option>
+            <option value="L" ${tg === 'L' ? 'selected' : ''}>Khusus Ikhwan (Putra)</option>
+            <option value="P" ${tg === 'P' ? 'selected' : ''}>Khusus Akhwat (Putri)</option>
+          </select>
+        </div>
       </div>
-      <div class="form-group"><label>Nama Kategori Poin</label><input type="text" id="pcat-title" value="${escapeHtml(cat ? cat.title : '')}" required></div>
-      <div class="form-group"><label>Jumlah Poin Default</label><input type="number" id="pcat-pts" value="${cat ? cat.default_points : 10}" min="1" required></div>
+      <div class="form-row">
+        <div class="form-group"><label>Kode</label><input type="text" id="pcat-code" value="${escapeHtml(cat ? cat.code : '')}" placeholder="TRB-AKH-03" required></div>
+        <div class="form-group"><label>Jumlah Poin Default</label><input type="number" id="pcat-pts" value="${cat ? cat.default_points : 10}" min="1" required></div>
+      </div>
+      <div class="form-group"><label>Nama Kategori Poin</label><input type="text" id="pcat-title" value="${escapeHtml(cat ? cat.title : '')}" placeholder="Contoh: Menggunakan Ciput Putih" required></div>
       <div class="form-group"><label>Deskripsi</label><input type="text" id="pcat-desc" value="${escapeHtml(cat ? cat.description : '')}"></div>
       <button type="submit" class="btn btn-primary btn-block">Simpan Kategori Poin</button>
     </form>
@@ -242,6 +291,7 @@ async function submitPointCatForm(e, categoryId) {
     const res = await apiCall('savePointCategory', {
       category_id: categoryId || undefined,
       type: document.getElementById('pcat-type').value,
+      target_gender: document.getElementById('pcat-gender').value,
       code: document.getElementById('pcat-code').value,
       title: document.getElementById('pcat-title').value,
       default_points: document.getElementById('pcat-pts').value,
