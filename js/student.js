@@ -119,28 +119,89 @@ async function renderStudentMutabaahFormPage(container) {
 }
 
 async function renderStudentPointsPage(container) {
-  document.getElementById('topbar-page-title').textContent = 'Riwayat & Pengajuan Poin';
-  document.getElementById('topbar-page-subtitle').textContent = 'Ajukan klaim poin ketertiban/prestasi untuk diverifikasi Musyrif';
+  document.getElementById('topbar-page-title').textContent = 'Lembar Input & Riwayat Poin';
+  document.getElementById('topbar-page-subtitle').textContent = 'Centang poin ketertiban pada tabel di bawah ini lalu klik Submit';
 
-  const [trxs, cats] = await Promise.all([apiCall('getPointTransactions'), apiCall('getPointCategories')]);
+  const [trxs, students] = await Promise.all([
+    apiCall('getPointTransactions'),
+    apiCall('getStudents').catch(() => [])
+  ]);
+
+  const myProfile = students.find(s => String(s.student_id) === String(STATE.user.ref_id));
+  const myGender = myProfile && myProfile.gender ? String(myProfile.gender).toUpperCase() : 'ALL';
+  const genderLabel = myGender === 'P' ? 'Akhwat (Putri)' : myGender === 'L' ? 'Ikhwan (Putra)' : 'Siswa Asrama';
+
+  const cats = await apiCall('getPointCategories', { gender: myGender === 'ALL' ? '' : myGender });
   const tertibCats = cats.filter(c => c.type === 'TERTIB');
 
   container.innerHTML = `
     <div class="card">
-      <div class="card-header"><div class="card-title"><i class="ri-add-circle-line"></i> Ajukan Poin Ketertiban / Prestasi</div></div>
+      <div class="card-header">
+        <div class="card-title"><i class="ri-table-line"></i> Tabel Checklist Poin (${escapeHtml(genderLabel)})</div>
+        <div id="live-clock-badge" class="badge badge-info" style="font-size:12px;padding:6px 12px;">
+          <i class="ri-time-line"></i> <span id="live-clock-text">Memuat waktu...</span>
+        </div>
+      </div>
       <div class="card-body">
-        <form id="student-point-form" class="form-row" style="align-items:end;">
-          <div class="form-group" style="margin-bottom:0;">
-            <label>Kategori Poin Tertib</label>
-            <select id="sp-cat" required>
-              ${tertibCats.map(c => `<option value="${c.category_id}" data-pts="${c.default_points}">${escapeHtml(c.title)} (+${c.default_points} poin)</option>`).join('')}
-            </select>
+        <form id="student-point-sheet-form">
+          <div class="form-row" style="margin-bottom:16px;background:var(--bg-muted);padding:14px;border-radius:var(--radius-sm);border:1px solid var(--border-color);">
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="sp-date"><i class="ri-calendar-event-line"></i> Pilih Tanggal Pemasukan Poin</label>
+              <input type="date" id="sp-date" value="${getTodayStr()}" max="${getTodayStr()}" required>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="sp-notes"><i class="ri-chat-1-line"></i> Catatan / Keterangan Tambahan (Opsional)</label>
+              <input type="text" id="sp-notes" placeholder="Contoh: Shalat berjamaah & memakai ciput putih rapi">
+            </div>
           </div>
-          <div class="form-group" style="margin-bottom:0;">
-            <label>Keterangan Bukti / Saksi</label>
-            <input type="text" id="sp-notes" placeholder="Contoh: Disaksikan Ustadz Fauzan" required>
+
+          <div class="table-responsive" style="border:1px solid var(--border-strong);border-radius:var(--radius-sm);">
+            <table style="margin:0;">
+              <thead>
+                <tr>
+                  <th style="width:48px;text-align:center;">No</th>
+                  <th style="width:95px;">Kode</th>
+                  <th>Item Poin Ketertiban (${escapeHtml(genderLabel)})</th>
+                  <th style="width:110px;text-align:center;">Poin</th>
+                  <th style="width:110px;text-align:center;background:var(--primary-light);color:var(--primary);">Centang</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${tertibCats.length === 0
+                  ? '<tr><td colspan="5" style="text-align:center;padding:20px;">Belum ada item poin tersedia.</td></tr>'
+                  : tertibCats.map((c, idx) => `
+                    <tr onclick="togglePointRowCheckbox('${c.category_id}', event)" style="cursor:pointer;">
+                      <td style="text-align:center;font-weight:600;color:var(--text-muted);">${idx + 1}</td>
+                      <td><span class="badge badge-neutral">${escapeHtml(c.code)}</span></td>
+                      <td>
+                        <div style="font-weight:700;color:var(--text-main);">${escapeHtml(c.title)}</div>
+                        ${c.description ? `<div style="font-size:12px;color:var(--text-muted);">${escapeHtml(c.description)}</div>` : ''}
+                      </td>
+                      <td style="text-align:center;"><span class="badge badge-success">+${c.default_points} Poin</span></td>
+                      <td style="text-align:center;background:var(--bg-muted);">
+                        <input type="checkbox" class="indicator-check sp-sheet-cb" id="cb-${c.category_id}" value="${c.category_id}" data-pts="${c.default_points}" onchange="updateSelectedPointsSummary()">
+                      </td>
+                    </tr>
+                  `).join('')}
+              </tbody>
+              <tfoot>
+                <tr style="background:var(--primary-light);font-weight:700;">
+                  <td colspan="3" style="text-align:right;color:var(--primary);">Total Poin Dipilih:</td>
+                  <td style="text-align:center;color:var(--primary);font-size:15px;" id="sp-total-selected-pts">0 Poin</td>
+                  <td style="text-align:center;color:var(--primary);" id="sp-total-selected-count">0 Item</td>
+                </tr>
+              </tfoot>
+            </table>
           </div>
-          <button type="submit" class="btn btn-primary">Kirim Pengajuan</button>
+
+          <div style="margin-top:18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+            <div style="font-size:12.5px;color:var(--text-secondary);">
+              <i class="ri-information-line"></i> Waktu pengisian otomatis dicatat oleh sistem saat Anda menekan tombol Submit.
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg">
+              <i class="ri-send-plane-fill"></i> Submit Poin Terpilih
+            </button>
+          </div>
         </form>
       </div>
     </div>
@@ -149,14 +210,15 @@ async function renderStudentPointsPage(container) {
       <div class="card-header"><div class="card-title"><i class="ri-history-line"></i> Riwayat Poin Saya</div></div>
       <div class="card-body table-responsive">
         <table>
-          <thead><tr><th>Tanggal</th><th>Jenis</th><th>Kategori</th><th>Poin</th><th>Status</th></tr></thead>
+          <thead><tr><th>Tanggal Poin</th><th>Jenis</th><th>Item Poin</th><th>Poin</th><th>Waktu Input & Catatan</th><th>Status</th></tr></thead>
           <tbody>
-            ${trxs.length === 0 ? '<tr><td colspan="5" style="text-align:center;">Belum ada riwayat poin.</td></tr>' : trxs.map(t => `
+            ${trxs.length === 0 ? '<tr><td colspan="6" style="text-align:center;">Belum ada riwayat poin.</td></tr>' : trxs.map(t => `
               <tr>
-                <td>${escapeHtml(t.transaction_date)}</td>
+                <td><strong>${escapeHtml(t.transaction_date)}</strong></td>
                 <td><span class="badge ${t.point_type === 'TERTIB' ? 'badge-success' : 'badge-danger'}">${escapeHtml(t.point_type)}</span></td>
                 <td>${escapeHtml(t.category_name)}</td>
                 <td><strong>${t.points}</strong></td>
+                <td style="font-size:12px;color:var(--text-secondary);">${escapeHtml(t.notes || '-')}</td>
                 <td><span class="badge ${t.status === 'DISETUJUI' ? 'badge-success' : t.status === 'DITOLAK' ? 'badge-danger' : 'badge-warning'}">${escapeHtml(t.status)}</span></td>
               </tr>
             `).join('')}
@@ -166,20 +228,70 @@ async function renderStudentPointsPage(container) {
     </div>
   `;
 
-  document.getElementById('student-point-form').addEventListener('submit', async (e) => {
+  startLiveClockBadge();
+
+  document.getElementById('student-point-sheet-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const sel = document.getElementById('sp-cat');
-    const opt = sel.options[sel.selectedIndex];
-    showLoader(true);
+    const checkedBoxes = Array.from(document.querySelectorAll('.sp-sheet-cb:checked'));
+    if (checkedBoxes.length === 0) {
+      showToast('Peringatan', 'Silakan centang minimal 1 poin pada tabel terlebih dahulu.', 'warning');
+      return;
+    }
+
+    const now = new Date();
+    const hariIniStr = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const jamStr = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const submittedTimeLabel = `Diinput: ${hariIniStr}, Pukul ${jamStr}`;
+
+    showLoader(true, 'Mengirim checklist poin...');
     try {
-      const res = await apiCall('submitPoint', {
-        point_type: 'TERTIB',
-        category_id: sel.value,
-        points: opt.getAttribute('data-pts'),
-        notes: document.getElementById('sp-notes').value
+      const res = await apiCall('submitBatchPoints', {
+        transaction_date: document.getElementById('sp-date').value,
+        category_ids: checkedBoxes.map(cb => cb.value),
+        notes: document.getElementById('sp-notes').value,
+        submitted_time_label: submittedTimeLabel
       });
-      showToast('Terkirim', res.message || 'Pengajuan poin menunggu persetujuan Musyrif.');
+      showToast('Berhasil', res.message || 'Checklist poin berhasil dikirim.');
       navigateTo('student-points');
-    } catch (err) { showToast('Gagal', err.message, 'error'); } finally { showLoader(false); }
+    } catch (err) {
+      showToast('Gagal', err.message, 'error');
+    } finally {
+      showLoader(false);
+    }
   });
+}
+
+function togglePointRowCheckbox(categoryId, event) {
+  if (event && event.target && event.target.type === 'checkbox') return;
+  const cb = document.getElementById('cb-' + categoryId);
+  if (cb) {
+    cb.checked = !cb.checked;
+    updateSelectedPointsSummary();
+  }
+}
+
+function updateSelectedPointsSummary() {
+  const checked = Array.from(document.querySelectorAll('.sp-sheet-cb:checked'));
+  const totalPts = checked.reduce((sum, cb) => sum + Number(cb.getAttribute('data-pts') || 0), 0);
+  const ptsEl = document.getElementById('sp-total-selected-pts');
+  const cntEl = document.getElementById('sp-total-selected-count');
+  if (ptsEl) ptsEl.textContent = '+' + totalPts + ' Poin';
+  if (cntEl) cntEl.textContent = checked.length + ' Item';
+}
+
+function startLiveClockBadge() {
+  if (window.__POINT_CLOCK_INTERVAL) clearInterval(window.__POINT_CLOCK_INTERVAL);
+  const updateClock = () => {
+    const el = document.getElementById('live-clock-text');
+    if (!el) {
+      clearInterval(window.__POINT_CLOCK_INTERVAL);
+      return;
+    }
+    const now = new Date();
+    const tgl = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
+    const jam = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    el.textContent = `Hari ini: ${tgl} • Jam ${jam}`;
+  };
+  updateClock();
+  window.__POINT_CLOCK_INTERVAL = setInterval(updateClock, 1000);
 }
