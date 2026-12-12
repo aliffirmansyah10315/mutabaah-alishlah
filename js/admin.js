@@ -102,6 +102,9 @@ async function renderAdminDashboard(container) {
     <div class="card">
       <div class="card-header">
         <div class="card-title"><i class="ri-line-chart-line"></i> Tren Kepatuhan Mutaba’ah 7 Hari Terakhir (%)</div>
+        <button type="button" class="btn btn-primary btn-sm" onclick="navigateTo('biweekly-point-recap')">
+          <i class="ri-calendar-2-line"></i> Rekap Poin 2 Minggu & Kirim
+        </button>
       </div>
       <div class="card-body">
         <canvas id="adminTrendChart" height="95"></canvas>
@@ -110,6 +113,246 @@ async function renderAdminDashboard(container) {
   `;
 
   renderTrendChart('adminTrendChart', data.trend_7_days || []);
+}
+
+function getTwoWeeksAgoStr(endDateStr) {
+  const d = new Date(endDateStr + 'T00:00:00');
+  d.setDate(d.getDate() - 13);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+async function renderBiweeklyPointRecapPage(container) {
+  document.getElementById('topbar-page-title').textContent = 'Rekapitulasi Poin 2 Minggu';
+  document.getElementById('topbar-page-subtitle').textContent = 'Rekap otomatis poin tertib & pelanggaran selama 14 hari per siswa dan kirim langsung';
+
+  const defaultEnd = getTodayStr();
+  const defaultStart = getTwoWeeksAgoStr(defaultEnd);
+
+  container.innerHTML = `
+    <div class="card">
+      <div class="card-header" style="background:linear-gradient(90deg, var(--primary-light) 0%, #ffffff 100%);">
+        <div class="card-title"><i class="ri-calendar-2-line"></i> Filter Periode Rekap Poin (2 Minggu / 14 Hari)</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline btn-sm" onclick="exportBiweeklyRecapCSV()">
+            <i class="ri-file-excel-2-line"></i> Unduh Excel (CSV)
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="sendBiweeklyRecapAction()">
+            <i class="ri-send-plane-fill"></i> Kirim Rekap 2 Minggu Sekarang
+          </button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="form-row" style="align-items:end;margin-bottom:16px;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Tanggal Mulai (Awal 2 Minggu)</label>
+            <input type="date" id="bw-start-date" value="${defaultStart}">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Tanggal Selesai (Akhir Periode)</label>
+            <input type="date" id="bw-end-date" value="${defaultEnd}">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Filter Kelas / Gender</label>
+            <select id="bw-filter-group" onchange="renderBiweeklyTableBody()">
+              <option value="ALL">Semua Siswa Asrama</option>
+              <option value="L">Khusus Ikhwan (Putra)</option>
+              <option value="P">Khusus Akhwat (Putri)</option>
+              <option value="Kelas X">Kelas X</option>
+              <option value="Kelas XI">Kelas XI</option>
+              <option value="Kelas XII">Kelas XII</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <button type="button" class="btn btn-primary btn-block" onclick="loadBiweeklyRecapData()">
+              <i class="ri-refresh-line"></i> Hitung Ulang 2 Minggu
+            </button>
+          </div>
+        </div>
+
+        <div id="bw-summary-bar" class="alert alert-info" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+          <span>Memuat ringkasan periode...</span>
+        </div>
+
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:42px;text-align:center;">
+                  <input type="checkbox" id="bw-check-all" checked onchange="toggleAllBiweeklyCheckboxes(this.checked)" style="width:16px;height:16px;accent-color:var(--primary);">
+                </th>
+                <th style="width:50px;">Rank</th>
+                <th>Nama Siswa Asrama</th>
+                <th>L/P</th>
+                <th>Kelas</th>
+                <th>Poin Tertib</th>
+                <th>Pelanggaran</th>
+                <th>Poin Akhir (2 Minggu)</th>
+                <th>Orang Tua Terhubung</th>
+                <th>Aksi Cepat</th>
+              </tr>
+            </thead>
+            <tbody id="bw-table-body">
+              <tr><td colspan="10" style="text-align:center;padding:24px;">Memuat data rekap 2 minggu...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+
+  await loadBiweeklyRecapData();
+}
+
+async function loadBiweeklyRecapData() {
+  const startInput = document.getElementById('bw-start-date');
+  const endInput = document.getElementById('bw-end-date');
+  if (!startInput || !endInput) return;
+
+  showLoader(true, 'Menghitung rekap poin 2 minggu...');
+  try {
+    const data = await apiCall('getBiweeklyPointRecap', {
+      start_date: startInput.value,
+      end_date: endInput.value
+    });
+    window.__BIWEEKLY_RECAP_DATA = data;
+    renderBiweeklyTableBody();
+  } catch (err) {
+    showToast('Gagal', err.message, 'error');
+  } finally {
+    showLoader(false);
+  }
+}
+
+function renderBiweeklyTableBody() {
+  const data = window.__BIWEEKLY_RECAP_DATA;
+  const tbody = document.getElementById('bw-table-body');
+  const sumBar = document.getElementById('bw-summary-bar');
+  if (!data || !tbody) return;
+
+  const filterVal = (document.getElementById('bw-filter-group') || {}).value || 'ALL';
+  const filtered = (data.rows || []).filter(r => {
+    if (filterVal === 'ALL') return true;
+    if (filterVal === 'L' || filterVal === 'P') return r.gender === filterVal;
+    return r.class_name === filterVal;
+  });
+
+  if (sumBar) {
+    sumBar.innerHTML = `
+      <div><strong>Periode Aktif:</strong> ${escapeHtml(data.start_date)} s.d. ${escapeHtml(data.end_date)} (14 Hari) • <strong>${filtered.length} Siswa</strong> ditampilkan</div>
+      <div style="font-size:12px;">Centang siswa lalu klik <strong>Kirim Rekap 2 Minggu Sekarang</strong> untuk mengirim laporan ke Portal Siswa & Orang Tua.</div>
+    `;
+  }
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:20px;">Tidak ada data siswa pada filter ini.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = filtered.map((r, idx) => {
+    const waText = encodeURIComponent(
+      `Assalamu'alaikum Wr. Wb.\nBerikut Rekap Poin 2 Minggu (${data.start_date} s.d. ${data.end_date}) SMAIT Al Ishlah Gorontalo:\n` +
+      `Nama: ${r.full_name} (${r.class_name})\n` +
+      `• Poin Tertib: +${r.total_tertib}\n` +
+      `• Poin Pelanggaran: -${r.total_pelanggaran}\n` +
+      `• Poin Akhir 2 Minggu: ${r.poin_akhir} Poin\n` +
+      `Terima kasih atas kerja sama pembinaan ananda.`
+    );
+
+    return `
+      <tr>
+        <td style="text-align:center;">
+          <input type="checkbox" class="bw-row-cb" value="${escapeHtml(r.student_id)}" checked style="width:16px;height:16px;accent-color:var(--primary);">
+        </td>
+        <td><strong>#${idx + 1}</strong></td>
+        <td>
+          <strong>${escapeHtml(r.full_name)}</strong>
+          ${r.details_preview ? `<br><small style="color:var(--text-muted)">${escapeHtml(r.details_preview)}</small>` : ''}
+        </td>
+        <td>${escapeHtml(r.gender)}</td>
+        <td>${escapeHtml(r.class_name)}</td>
+        <td style="color:var(--success);font-weight:700;">+${r.total_tertib}</td>
+        <td style="color:var(--danger);font-weight:700;">-${r.total_pelanggaran}</td>
+        <td><span class="badge ${r.poin_akhir >= 0 ? 'badge-success' : 'badge-danger'}">${r.poin_akhir} Poin</span></td>
+        <td>
+          ${r.has_parent_account
+            ? `<span class="badge badge-success">${escapeHtml(r.parent_names)}</span>`
+            : `<span class="badge badge-neutral">Belum terhubung</span>`}
+        </td>
+        <td>
+          <a href="https://wa.me/?text=${waText}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" title="Kirim via WhatsApp">
+            <i class="ri-whatsapp-line" style="color:#16a34a;"></i> WA
+          </a>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function toggleAllBiweeklyCheckboxes(checked) {
+  document.querySelectorAll('.bw-row-cb').forEach(cb => { cb.checked = checked; });
+}
+
+async function sendBiweeklyRecapAction() {
+  const data = window.__BIWEEKLY_RECAP_DATA;
+  if (!data) return;
+  const selectedIds = Array.from(document.querySelectorAll('.bw-row-cb:checked')).map(cb => cb.value);
+  if (selectedIds.length === 0) {
+    showToast('Peringatan', 'Centang minimal 1 siswa yang akan dikirimkan rekap poin 2 minggunya.', 'warning');
+    return;
+  }
+
+  showLoader(true, 'Mengirim rekap poin 2 minggu ke portal Siswa & Orang Tua...');
+  try {
+    const res = await apiCall('sendBiweeklyPointRecap', {
+      start_date: data.start_date,
+      end_date: data.end_date,
+      student_ids: selectedIds
+    });
+    showToast('Rekap Terkirim', res.message || 'Rekap poin 2 minggu berhasil dikirim.');
+  } catch (err) {
+    showToast('Gagal', err.message, 'error');
+  } finally {
+    showLoader(false);
+  }
+}
+
+function exportBiweeklyRecapCSV() {
+  const data = window.__BIWEEKLY_RECAP_DATA;
+  if (!data || !data.rows || data.rows.length === 0) {
+    showToast('Peringatan', 'Belum ada data rekap untuk diunduh.', 'warning');
+    return;
+  }
+
+  const headers = ['No', 'NIS', 'Nama Siswa', 'Gender', 'Kelas', 'Periode Mulai', 'Periode Selesai', 'Poin Tertib', 'Pelanggaran', 'Poin Akhir', 'Orang Tua'];
+  const csvLines = [headers.join(',')];
+
+  data.rows.forEach((r, idx) => {
+    const line = [
+      idx + 1,
+      `"${String(r.nis || '').replace(/"/g, '""')}"`,
+      `"${String(r.full_name || '').replace(/"/g, '""')}"`,
+      r.gender,
+      `"${String(r.class_name || '').replace(/"/g, '""')}"`,
+      data.start_date,
+      data.end_date,
+      r.total_tertib,
+      r.total_pelanggaran,
+      r.poin_akhir,
+      `"${String(r.parent_names || '').replace(/"/g, '""')}"`
+    ];
+    csvLines.push(line.join(','));
+  });
+
+  const blob = new Blob(['\uFEFF' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Rekap_Poin_2_Minggu_${data.start_date}_sd_${data.end_date}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast('Berhasil', 'File Excel (CSV) rekap poin 2 minggu berhasil diunduh.');
 }
 
 function renderTrendChart(canvasId, trendData) {
