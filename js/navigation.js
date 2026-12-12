@@ -8,7 +8,8 @@ const ROLE_MENUS = {
   ADMIN: [
     { section: 'Utama', items: [
       { id: 'dashboard', label: 'Dashboard Utama', icon: 'ri-dashboard-3-line' },
-      { id: 'recap-report', label: 'Laporan & Rekapitulasi', icon: 'ri-file-chart-line' }
+      { id: 'recap-report', label: 'Laporan & Rekapitulasi', icon: 'ri-file-chart-line' },
+      { id: 'biweekly-point-recap', label: 'Rekap Poin 2 Minggu', icon: 'ri-calendar-2-line' }
     ]},
     { section: 'Mutaba’ah & Poin', items: [
       { id: 'mutabaah-verify', label: 'Data & Verifikasi Mutaba’ah', icon: 'ri-checkbox-multiple-line' },
@@ -67,8 +68,23 @@ function applyCustomUserTheme(user) {
   const existingDecor = document.getElementById('pink-garden-decor');
   if (existingDecor) existingDecor.remove();
 
+  const logoImg = document.getElementById('sidebar-brand-logo');
+  const fallbackSvg = document.getElementById('sidebar-fallback-svg');
+
   if (uname === 'shofiyyah037') {
     document.body.classList.add('theme-pink-butterfly');
+
+    // Ganti logo pojok kiri atas khusus Shofiyyah dengan gambar kelinci (rabbit-shofiyyah.jpg)
+    if (logoImg) {
+      logoImg.src = 'rabbit-shofiyyah.jpg';
+      logoImg.style.display = 'block';
+      logoImg.style.borderRadius = '50%';
+      logoImg.style.border = '1.5px solid #f472b6';
+      logoImg.style.background = '#ffffff';
+      logoImg.style.objectFit = 'cover';
+      if (fallbackSvg) fallbackSvg.style.display = 'none';
+    }
+
     const decor = document.createElement('div');
     decor.id = 'pink-garden-decor';
     decor.className = 'pink-garden-decor';
@@ -97,6 +113,12 @@ function applyCustomUserTheme(user) {
     document.body.appendChild(decor);
   } else {
     document.body.classList.remove('theme-pink-butterfly');
+    if (logoImg) {
+      logoImg.src = 'logo.png';
+      logoImg.style.borderRadius = '8px';
+      logoImg.style.border = 'none';
+      logoImg.style.objectFit = 'contain';
+    }
   }
 }
 
@@ -136,6 +158,7 @@ async function navigateTo(pageId) {
         else await renderParentDashboard(container);
         break;
       case 'recap-report': await renderRecapReportPage(container); break;
+      case 'biweekly-point-recap': await renderBiweeklyPointRecapPage(container); break;
       case 'mutabaah-verify': await renderMutabaahVerifyPage(container); break;
       case 'mutabaah-indicators': await renderIndicatorsPage(container); break;
       case 'point-approvals': await renderPointApprovalsPage(container); break;
